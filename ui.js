@@ -425,15 +425,15 @@ function vSpeak(id) {
   const t = countdown('prep', 60, false);
   if (V.part === 2) TICK = () => { tickCountdown(t, () => { t.run = false; rerender(); }); const e = $('#prep'); if (e) e.textContent = fmt(t.left); };
   let h = header(mock ? tr('Speaking mock', 'محاكاة المحادثة') : tr('Speaking', 'المحادثة'));
-  h += `<h2 class="en">${esc(sp.topic)}</h2><div class="chips">${[1, 2, 3].map(p => chip(tr('Part ' + p, 'الجزء ' + p), V.part === p, () => { V.onLeave(); V.part = p; rerender(); })).join('')}</div>`;
-  if (V.part === 1) h += `<div class="tile"><ul class="en">${sp.p1.map(q => `<li>${esc(q)}</li>`).join('')}</ul><p class="small mute">${tr('Answer each question in 2 to 4 sentences.', 'أجب عن كل سؤال في 2 إلى 4 جمل.')}</p></div>`;
+  h += `<h2 class="en">${esc(sp.topic)}</h2><div class="chips">${[1, 2, 3].map(p => chip(tr('Part ' + p, 'الجزء ' + p), V.part === p, () => { V.onLeave(); V.part = p; V.cap = null; V.mres = ''; V.fb = null; rerender(); })).join('')}</div>`;
+  if (V.part === 1) { V.cue = 'IELTS Speaking Part 1. The examiner asks: ' + sp.p1.join(' '); h += `<div class="tile"><ul class="en">${sp.p1.map(q => `<li>${esc(q)}</li>`).join('')}</ul><p class="small mute">${tr('Answer each question in 2 to 4 sentences.', 'أجب عن كل سؤال في 2 إلى 4 جمل.')}</p></div>`; h += measureHTML(); }
   if (V.part === 2) {
     V.cue = sp.cue.text + ' You should say: ' + sp.cue.bullets.join('; ');
     h += `<div class="tile c-fnd"><p class="en" style="font-weight:700">${esc(sp.cue.text)}</p><p class="en">You should say:</p><ul class="en">${sp.cue.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul></div>`;
     h += `<div class="actions">${btn(t.run ? tr('Preparing...', 'تحضير...') : tr('1 minute to prepare', 'دقيقة للتحضير'), () => { t.run = true; t.last = Date.now(); rerender(); }, '', t.run || t.left <= 0)}${t.run ? timer('prep', t.left) : ''}</div><p class="small mute">${tr('Then speak for 1 to 2 minutes.', 'ثم تكلّم من دقيقة إلى دقيقتين.')}</p>`;
     h += measureHTML();
   }
-  if (V.part === 3) h += `<div class="tile"><ul class="en">${sp.p3.map(q => `<li>${esc(q)}</li>`).join('')}</ul><p class="small mute">${tr('Give reasons and examples.', 'قدّم أسبابًا وأمثلة.')}</p></div>`;
+  if (V.part === 3) { V.cue = 'IELTS Speaking Part 3. The examiner asks: ' + sp.p3.join(' '); h += `<div class="tile"><ul class="en">${sp.p3.map(q => `<li>${esc(q)}</li>`).join('')}</ul><p class="small mute">${tr('Give reasons and examples.', 'قدّم أسبابًا وأمثلة.')}</p></div>`; h += measureHTML(); }
   h += `<div class="tile" style="margin-top:12px"><h3>${tr('Record yourself', 'سجّل صوتك')}</h3><div class="actions">${REC.mr ? btn(tr('Stop', 'إيقاف'), () => recStop(), 'hot') : btn(tr('Record', 'سجّل'), () => recStart(rerender), 'hot', V.cap && V.cap.running)}</div>${REC.url && !REC.mr ? `<audio controls src="${REC.url}" style="width:100%"></audio>` : ''}<p class="small mute">${tr('The recording is not uploaded or scored. Listen for pauses, fillers and clear ideas.', 'التسجيل لا يُرفع ولا يُقيَّم. استمع للتوقفات والكلمات الحشو ووضوح الأفكار.')}</p></div>`;
   return h + `<div class="actions">${V.part < 3 ? btn(tr('Next part', 'الجزء التالي'), () => { V.onLeave(); V.part++; rerender(); }, 'primary') : btn(tr('Finish', 'إنهاء'), () => { V.onLeave(); S.bump('spn', sp.id); S.addHistory(mock ? tr('Speaking mock', 'محاكاة المحادثة') : tr('Speaking: ', 'محادثة: ') + sp.topic, 0, 0, null); history.back(); }, 'primary')}</div>`;
 }
@@ -458,6 +458,11 @@ function vProgress() {
   let h = header(tr('Progress', 'التقدّم'));
   h += `<p>${pill(tr(`Streak ${S.streak()} days`, `${S.streak()} أيام متتالية`), COR)} ${pill(tr(`${S.history().length} sessions`, `${S.history().length} جلسة`), SKY)}</p>`;
   h += tile(`<h2>${tr('Estimated levels', 'المستويات التقريبية')}</h2>${SKILLS.map(sk => `<div style="margin-top:8px"><b>${skillName(sk)}: ${b1(level(sk))}</b>${bar(level(sk) / 9, 'var(--plum)')}</div>`).join('')}`, 'program');
+  const bpts = S.history().filter(x => x.band != null).slice(0, 12).reverse();
+  if (bpts.length >= 2) {
+    const dayLabel = d => new Date(d * 86400000).toLocaleDateString(I18n.ar ? 'ar' : 'en-GB', { day: 'numeric', month: 'short' });
+    h += `<div class="tile" style="margin-top:12px"><h2>${tr('Band over time', 'الدرجة عبر الوقت')}</h2>${lineSVG({ kind: 'line', x: bpts.map(x => dayLabel(x.day)), unit: tr('Band', 'الدرجة'), series: [{ name: tr('Your band', 'درجتك'), vals: bpts.map(x => x.band) }, { name: tr('Target', 'الهدف'), vals: bpts.map(() => S.goal) }] })}<p class="small mute">${tr('Indicative bands from full reading and listening mocks, newest last.', 'درجات تقريبية من محاكات القراءة والاستماع الكاملة، الأحدث أخيرًا.')}</p></div>`;
+  }
   h += `<div class="tile" style="margin-top:12px"><h2>${tr('By skill', 'حسب المهارة')}</h2>${['foundation', 'reading', 'listening'].map(sk => { const [c, t] = S.stat('sk', sk); return `<div style="margin-top:8px"><b>${skillName(sk)}: ${c} / ${t}</b>${bar(t ? c / t : 0)}</div>`; }).join('')}</div>`;
   h += `<div class="tile" style="margin-top:12px"><h2>${tr('By question type', 'حسب نوع السؤال')}</h2>${QTYPES.map(([k, n]) => { const [c, t] = S.stat('ty', k); return `<div style="margin-top:8px"><b>${n}: ${c} / ${t}</b>${bar(t ? c / t : 0, 'var(--plum)')}</div>`; }).join('')}</div>`;
   h += `<h2 style="margin-top:16px">${tr('Recent sessions', 'الجلسات الأخيرة')}</h2>`;
